@@ -12,21 +12,21 @@
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="/assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Manrope:wght@400;500;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Manrope:wght@400;500;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/assets/omni-app.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
 <div class="demo-bar" id="demoBar" hidden>Coach Studio demo with sample clients. Nothing here is saved.</div>
 
-<section class="auth" id="auth" hidden><div class="box">
+<section class="auth" id="auth"><div class="box">
   <div class="logo"><img src="/assets/logo.png" alt="Omni Athletics"><p class="eyebrow">Omni Studio · Coach only</p><h1 class="disp" style="font-size:54px">Coach studio<span class="dot">.</span></h1></div>
   <form class="card grid" id="authForm" novalidate>
     <div class="field"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email"></div>
     <div class="field"><label for="aPw">Password</label><input id="aPw" type="password" autocomplete="current-password"></div>
     <p class="err" id="aErr" role="alert"></p>
-    <button class="btn" type="submit" id="aBtn">Sign in</button>
-    <p class="small muted" style="margin:0;text-align:center">First time? Create your account at <a href="/portal/">omniathletics.co/portal</a>, then Suubi switches it to coach. <a href="?demo=1">See the demo</a></p>
+    <p class="small muted" id="authStatus" role="status">Opening your studio. If it does not open, enable JavaScript and <a href="">reload the page</a>.</p>
+    <button class="btn" type="submit" id="aBtn" disabled>Sign in</button>
+    <p class="small muted" style="margin:0;text-align:center">First time? <a href="/portal/?signup=1">Create your account</a>, then send Suubi the email you used for coach access. <a href="?demo=1">See the demo</a></p>
   </form>
 </div></section>
 
@@ -103,13 +103,16 @@
   </div>
 </div></div>
 
-<script src="/assets/omni-app.js"></script>
+<script src="/assets/omni-app.js?v=2"></script>
 <script>
-(function(){var O=Omni,$=O.$,$$=O.$$,api=O.api;var ME=null,C=[],ALL={},F='all',CUR=null;
+(function(){
+if(!window.Omni)return;
+var O=window.Omni,$=O.$,$$=O.$$,api=O.api;var ME=null,C=[],ALL={},F='all',CUR=null;
+var authRevision=0;
 if(O.demo)$('#demoBar').hidden=false;
 $('#today').textContent=new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
 
-$('#authForm').onsubmit=async function(e){e.preventDefault();var b=$('#aBtn');b.disabled=true;$('#aErr').textContent='';try{await api.signIn($('#aEmail').value.trim(),$('#aPw').value);await boot()}catch(x){$('#aErr').textContent=/Invalid login/i.test(x.message)?'That email and password do not match.':x.message}b.disabled=false};
+$('#authForm').onsubmit=async function(e){e.preventDefault();var b=$('#aBtn');if(b.disabled)return;b.disabled=true;authRevision++;$('#aErr').textContent='';try{await api.signIn($('#aEmail').value.trim(),$('#aPw').value);await boot()}catch(x){$('#aErr').textContent=/Invalid login/i.test(x.message)?'That email and password do not match.':x.message}b.disabled=false};
 $('#out').onclick=function(){api.signOut()};
 $('#invite').onclick=async function(){var link=location.origin+'/portal/';var txt='Here is your Omni portal. Make your account and log your first check in: '+link;try{if(navigator.share){await navigator.share({title:'Omni Athletics portal',text:txt});return}await navigator.clipboard.writeText(txt);O.toast('Invite copied. Paste it in a text.')}catch(x){O.toast(link)}};
 
@@ -167,9 +170,12 @@ $('#dMsg').onsubmit=async function(e){e.preventDefault();var v=$('#dMsgIn').valu
 $('#pForm').onsubmit=async function(e){e.preventDefault();var amt=Math.round(parseFloat($('#pAmt').value)*100);if(!$('#pLabel').value.trim()||!(amt>=0)){O.toast('Add what it is for and an amount');return}try{var p=await api.insert('payments',{client_id:CUR.id,label:$('#pLabel').value.trim(),amount_cents:amt,due_date:$('#pDue').value||null});DD.payments.unshift(p);drawD();O.toast('Charge added')}catch(x){O.toast(x.message)}};
 $('#plForm').onsubmit=async function(e){e.preventDefault();var n=function(id){var v=$(id).value;return v===''?null:+v};var patch={path:$('#plPath').value,membership:$('#plMem').value||null,rhythm:$('#plRh').value||null,start_date:$('#plStart').value||null,start_weight:n('#plSw'),goal_weight:n('#plGw'),goal:$('#plGoal').value.trim()||null,active:$('#plAct').checked};try{await api.updateProfile(CUR.id,patch);Object.assign(CUR,patch);drawD();O.toast('Plan saved')}catch(x){O.toast(x.message)}};
 
-async function boot(){try{var u=await api.session(true);if(!u){$('#auth').hidden=false;return}ME=await api.profile(u.id);O._me=u.id;
+async function boot(){var revision=++authRevision;try{var u=await api.session(true);if(revision!==authRevision)return;
+  if(!u){$('#auth').hidden=false;return}ME=await api.profile(u.id);if(revision!==authRevision)return;O._me=u.id;
   if(!ME||ME.role!=='coach'){$('#auth').hidden=false;$('#app').hidden=true;$('#aErr').textContent='This account is a client account. Use omniathletics.co/portal.';return}
-  $('#auth').hidden=true;$('#app').hidden=false;await loadAll()}catch(x){$('#auth').hidden=false;$('#aErr').textContent=x.message}}
+  await loadAll();if(revision!==authRevision)return;$('#auth').hidden=true;$('#app').hidden=false}catch(x){if(revision!==authRevision)return;$('#app').hidden=true;$('#auth').hidden=false;$('#aErr').textContent=x.message}}
+$('#authStatus').hidden=true;
+$('#aBtn').disabled=false;
 boot();
 })();
 </script>

@@ -17,15 +17,14 @@
 <meta property="og:title" content="Omni Athletics Client Portal">
 <meta property="og:image" content="https://omniathletics.co/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Manrope:wght@400;500;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Teko:wght@500;600;700&family=Manrope:wght@400;500;700;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/assets/omni-app.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
-<div class="demo-bar" id="demoBar" hidden>Demo with sample data. Nothing here is saved. <a href="/portal/">Create your real account</a></div>
+<div class="demo-bar" id="demoBar" hidden>Demo with sample data. Nothing here is saved. <a href="/portal/?signup=1">Create your real account</a></div>
 
 <!-- sign in / create account -->
-<section class="auth" id="auth" hidden>
+<section class="auth" id="auth">
   <div class="box">
     <div class="logo"><img src="/assets/logo.png" alt="Omni Athletics"><p class="eyebrow">Omni Athletics · Client portal</p><h1 class="disp" style="font-size:54px">Your training<span class="dot">.</span><br>Your results<span class="dot">.</span></h1></div>
     <div class="card">
@@ -37,7 +36,8 @@
         <div class="field" data-up hidden><label for="aPath">I'm here for</label><select id="aPath"><option value="health">Omni Health · adults</option><option value="performance">Omni Performance · athletes</option></select></div>
         <div class="field" data-up hidden><label for="aGoal">My main goal</label><input id="aGoal" placeholder="Lose 20 lbs, get stronger, make varsity..."></div>
         <p class="err" id="aErr" role="alert"></p>
-        <button class="btn" type="submit" id="aBtn">Sign in</button>
+        <p class="small muted" id="authStatus" role="status">Opening your portal. If it does not open, enable JavaScript and <a href="">reload the page</a>.</p>
+        <button class="btn" type="submit" id="aBtn" disabled>Sign in</button>
       </form>
       <p class="small muted" style="margin:14px 0 0;text-align:center">Just looking? <a href="?demo=1">See the portal with sample data</a></p>
     </div>
@@ -136,21 +136,47 @@
   <div class="row"><button class="btn" type="submit">Save</button><button class="btn g" type="button" id="signOut">Sign out</button></div>
   <p class="small muted">Install the app: on iPhone tap Share, then Add to Home Screen. On Android tap the menu, then Install app.</p></form></div></div>
 
-<script src="/assets/omni-app.js"></script>
+<script src="/assets/omni-app.js?v=2"></script>
 <script>
-(function(){var O=Omni,$=O.$,$$=O.$$,api=O.api;var ME=null,UID=null,D={};
+(function(){
+if(!window.Omni)return;
+var O=window.Omni,$=O.$,$$=O.$$,api=O.api;var ME=null,UID=null,D={};
+var authRevision=0;
 if(O.demo)$('#demoBar').hidden=false;
 
 /* ---------- auth ---------- */
 var mode='in';
-$$('[data-mode]').forEach(function(b){b.onclick=function(){mode=b.dataset.mode;$$('[data-mode]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});$$('[data-up]').forEach(function(f){f.hidden=mode!=='up'});$('#aBtn').textContent=mode==='up'?'Create my account':'Sign in';$('#aPw').autocomplete=mode==='up'?'new-password':'current-password';$('#aErr').textContent=''}});
+function setMode(next){
+  mode=next;
+  $$('[data-mode]').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.mode===mode))});
+  $$('[data-up]').forEach(function(field){field.hidden=mode!=='up'});
+  $('#aBtn').textContent=mode==='up'?'Create my account':'Sign in';
+  $('#aPw').autocomplete=mode==='up'?'new-password':'current-password';
+  $('#aErr').textContent='';
+  $('#authStatus').hidden=true;
+}
+$$('[data-mode]').forEach(function(button){button.onclick=function(){if(!$('#aBtn').disabled)setMode(button.dataset.mode)}});
+setMode(new URLSearchParams(location.search).get('signup')==='1'?'up':'in');
 $('#authForm').onsubmit=async function(e){e.preventDefault();var em=$('#aEmail').value.trim(),pw=$('#aPw').value,err=$('#aErr');err.textContent='';
   if(!/^\S+@\S+\.\S+$/.test(em)){err.textContent='Enter a valid email.';return}if(pw.length<8){err.textContent='Use at least 8 characters for your password.';return}
   if(mode==='up'&&!$('#aName').value.trim()){err.textContent='Add your name.';return}
-  var b=$('#aBtn');b.disabled=true;b.textContent='One sec...';
-  try{if(mode==='up')await api.signUp(em,pw,{full_name:$('#aName').value.trim(),path:$('#aPath').value,goal:$('#aGoal').value.trim()});else await api.signIn(em,pw);await boot()}
+  var b=$('#aBtn');if(b.disabled)return;b.disabled=true;b.textContent='One sec...';
+  authRevision++;$('#authStatus').hidden=true;
+  try{
+    if(mode==='up'){
+      var signedIn=await api.signUp(em,pw,{full_name:$('#aName').value.trim(),path:$('#aPath').value,goal:$('#aGoal').value.trim()});
+      if(!signedIn){
+        setMode('in');
+        $('#aPw').value='';
+        $('#authStatus').textContent='Check your inbox for a confirmation link, then sign in with this email.';
+        $('#authStatus').hidden=false;
+        return;
+      }
+    }else{await api.signIn(em,pw)}
+    await boot();
+  }
   catch(x){err.textContent=/Invalid login/i.test(x.message)?'That email and password do not match.':/already registered/i.test(x.message)?'That email already has an account. Sign in instead.':x.message}
-  b.disabled=false;b.textContent=mode==='up'?'Create my account':'Sign in'};
+  finally{b.disabled=false;b.textContent=mode==='up'?'Create my account':'Sign in'}};
 
 /* ---------- tabs ---------- */
 var TAB='home';
@@ -212,13 +238,19 @@ $('#meForm').onsubmit=async function(e){e.preventDefault();var gw=$('#mGw').valu
 $('#signOut').onclick=function(){api.signOut()};
 
 /* ---------- boot ---------- */
-async function boot(){try{var u=await api.session();if(!u){$('#auth').hidden=false;$('#app').hidden=true;return}
+async function boot(){var revision=++authRevision;try{var u=await api.session();
+  if(revision!==authRevision)return;
+  if(!u){$('#auth').hidden=false;$('#app').hidden=true;return}
   UID=u.id;O._me=UID;ME=await api.profile(UID);
+  if(revision!==authRevision)return;
   if(!ME){if(!O.demo){await O.client().from('omni_profiles').insert({id:UID,email:u.email,full_name:(u.user_metadata||{}).full_name||null}).then(function(){});ME=await api.profile(UID)}}
+  if(revision!==authRevision)return;
   if(!ME){$('#auth').hidden=false;$('#aErr').textContent='Your account is not set up for Omni yet. Message David.';return}
   if(ME.role==='coach'&&!O.demo){location.href='/studio/';return}
-  $('#auth').hidden=true;$('#app').hidden=false;show(TAB);await load()}
-  catch(x){$('#auth').hidden=false;$('#aErr').textContent=x.message}}
+  await load();if(revision!==authRevision)return;
+  show(TAB);$('#auth').hidden=true;$('#app').hidden=false}
+  catch(x){if(revision!==authRevision)return;$('#app').hidden=true;$('#auth').hidden=false;$('#aErr').textContent=x.message}}
+$('#aBtn').disabled=false;
 boot();
 if('serviceWorker' in navigator&&!O.demo){navigator.serviceWorker.register('/portal/sw.js').catch(function(){})}
 })();
