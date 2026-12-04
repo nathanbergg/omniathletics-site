@@ -66,12 +66,54 @@ function byDay(a,b){return a.day<b.day?-1:a.day>b.day?1:0}
 /* ---------- live client ---------- */
 var sb=null;
 O.client=function(){if(O.demo)return null;if(!sb){if(!window.supabase)throw new Error('Could not load the sign in service. Check your connection and reload.');sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'omni-auth'}})}return sb};
+var loadingAuth=null;
+async function authClient(){
+  if(!window.supabase){
+    if(!loadingAuth){
+      loadingAuth=new Promise(function(resolve,reject){
+        var script=document.createElement('script');
+        var timeout=setTimeout(fail,10000);
+        function fail(){
+          clearTimeout(timeout);
+          script.onload=script.onerror=null;
+          script.remove();
+          reject(new Error('Sign-in could not connect. Check your connection and try again.'));
+        }
+        script.onload=function(){
+          if(!window.supabase){fail();return}
+          clearTimeout(timeout);
+          resolve();
+        };
+        script.onerror=fail;
+        script.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+        document.head.appendChild(script);
+      }).catch(function(error){loadingAuth=null;throw error});
+    }
+    await loadingAuth;
+  }
+  return O.client();
+}
 function chk(r){if(r.error)throw new Error(r.error.message);return r.data}
 
 O.api={
-  session:async function(asCoach){if(O.demo)return {id:asCoach?'c0':demoUser};var r=await O.client().auth.getSession();return r.data.session?r.data.session.user:null},
-  signIn:async function(email,pw){chk(await O.client().auth.signInWithPassword({email:email,password:pw}))},
-  signUp:async function(email,pw,meta){meta=Object.assign({app:'omni'},meta||{});var r=await O.client().auth.signUp({email:email,password:pw,options:{data:meta}});chk(r);if(!r.data.session){chk(await O.client().auth.signInWithPassword({email:email,password:pw}))}},
+  session:async function(asCoach){
+    if(O.demo)return {id:asCoach?'c0':demoUser};
+    var client=await authClient();
+    var data=chk(await client.auth.getSession());
+    return data.session?data.session.user:null;
+  },
+  signIn:async function(email,pw){
+    var client=await authClient();
+    chk(await client.auth.signInWithPassword({email:email,password:pw}));
+  },
+  signUp:async function(email,pw,meta){
+    var client=await authClient();
+    var data=chk(await client.auth.signUp({
+      email:email,password:pw,
+      options:{data:Object.assign({app:'omni'},meta||{}),emailRedirectTo:location.origin+'/portal/'}
+    }));
+    return Boolean(data.session);
+  },
   signOut:async function(){if(O.demo){location.href=location.pathname;return}await O.client().auth.signOut();location.reload()},
   profile:async function(id){if(O.demo)return dget().profiles.find(function(p){return p.id===id})||null;
     for(var i=0;i<4;i++){var r=await O.client().from('omni_profiles').select('*').eq('id',id).maybeSingle();if(r.data)return r.data;if(r.error)throw new Error(r.error.message);await new Promise(function(z){setTimeout(z,500)})}return null},
