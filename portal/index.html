@@ -60,7 +60,8 @@
         <p class="eyebrow" id="hPlan">Your plan</p>
         <h1 class="disp" style="font-size:clamp(52px,11vw,96px);margin-top:6px" id="hHello">Welcome<span class="dot">.</span></h1>
         <p class="muted" id="hGoal" style="margin:8px 0 18px;max-width:34em"></p>
-        <div class="row"><button class="btn" data-go="progress" data-open-checkin>Weekly check in</button><button class="btn g" data-go="training">This week's training</button></div>
+        <p id="hSession" class="small" hidden></p>
+        <div class="row"><button class="btn" id="hTrain" data-go="training">View training</button><button class="btn g" data-go="progress" data-open-checkin>Weekly check in</button></div>
       </div>
       <div class="grid g4">
         <div class="card stat"><p class="eyebrow">Current weight</p><div class="n" id="sW">--</div><div id="sWc"></div></div>
@@ -168,6 +169,16 @@ function render(){var p=ME,t=O.today(),wk=O.weekRange();var first=(p.full_name||
   var tr=O.weightTrend(D.checkins,p),down=p.goal_weight!=null&&p.start_weight!=null?+p.goal_weight<+p.start_weight:true;
   $('#sW').innerHTML=tr.last!=null?tr.last+'<small>lbs</small>':'--';$('#sWc').innerHTML=O.chgHtml(tr.change,down);
   var thisWeek=D.sessions.filter(function(s){return s.day>=wk[0]&&s.day<=wk[1]});
+  // Lead with the next uncompleted session from the athlete's own schedule.
+  var nextSession = D.sessions.filter(function (session) {
+    return !session.done && session.day >= t;
+  }).sort(function (a, b) { return a.day.localeCompare(b.day); })[0];
+  var homeSession = $('#hSession');
+  homeSession.hidden = !nextSession;
+  homeSession.textContent = nextSession
+    ? (nextSession.day === t ? 'Today' : O.fdate(nextSession.day, { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + nextSession.title
+    : '';
+  $('#hTrain').textContent = nextSession && nextSession.day === t ? 'View today’s training' : 'View training';
   $('#sS').textContent=thisWeek.filter(function(s){return s.done}).length+' / '+thisWeek.length;
   $('#sC').textContent=D.checkins.length;var lastCi=D.checkins.slice().sort(function(a,b){return a.day<b.day?1:-1})[0];$('#sCs').textContent=lastCi?'last on '+O.fdate(lastCi.day):'none yet';
   var open=D.payments.filter(function(x){return !x.paid_on}).sort(function(a,b){return (a.due_date||'')<(b.due_date||'')?-1:1})[0];
